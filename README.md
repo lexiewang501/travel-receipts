@@ -1,1 +1,8 @@
-# travel-receipts
+# 旅行收據本
+
+日本、韓國旅行用的收據記帳網頁：拍照辨識、換算台幣、分攤、統計。
+
+網址：https://lexiewang501.github.io/travel-receipts/
+
+- 收據、照片和 Gemini 金鑰只存在使用者自己的手機，不在這個資料夾裡。
+- 不要把金鑰寫進這裡的任何檔案。
