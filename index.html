@@ -113,7 +113,7 @@ dialog h2{font-size:20px}dialog label{display:grid;gap:4px;font-size:14px;color:
 <dialog id="addDlg" aria-labelledby="ah"><div class="in"><h2 id="ah" tabindex="-1" autofocus style="outline:0">新增收據</h2><button class="main" id="aCam">拍照</button><button id="aAlb">從相簿選（可多張）</button><button id="aMan">手動輸入</button><p class="dim">照片攤平、光線充足會讀得更準。照片會送給 Google Gemini 辨識。</p><div class="note" id="noKey" hidden>還沒設定 Gemini 金鑰，拍照辨識要先設定一次。<button type="button" class="text" id="goKey">前往設定</button></div><button class="text" data-close>取消</button></div></dialog>
 
 <dialog id="edit" aria-labelledby="eh"><form id="f" method="dialog">
-  <h2 id="eh" tabindex="-1" autofocus style="outline:0">收據</h2><p class="note" id="eWarn" hidden></p>
+  <h2 id="eh" tabindex="-1" autofocus style="outline:0">收據</h2><p class="dim" id="eBy" hidden></p><p class="note" id="eWarn" hidden></p>
 
   <label>店家<input id="fStoreZh" autocomplete="off"></label>
   <label>店家原文<input id="fStore" autocomplete="off"></label>
@@ -140,9 +140,10 @@ dialog h2{font-size:20px}dialog label{display:grid;gap:4px;font-size:14px;color:
   <button type="button" id="findRate">查今天匯率</button>
   <p class="dim">查到的是市場中間價，通常比銀行現金賣出價低一點。<a href="https://www.exchangerate-api.com" target="_blank" rel="noopener" style="color:var(--ai)">Rates By Exchange Rate API</a></p>
   <label style="grid-template-columns:24px 1fr;align-items:center;gap:10px"><input type="checkbox" id="sAll" style="min-height:24px"><span>畫面上這趟旅程的舊收據也改用新匯率</span></label>
-  <h3 id="kh">拍照辨識（Google Gemini）</h3><p class="dim" id="kInfo" aria-live="polite"></p>
+  <h3 id="kh">拍照辨識（Google Gemini）</h3><p class="dim" id="kInfo" aria-live="polite"></p><p class="dim" id="kUse"></p>
   <label>Gemini 金鑰<input id="kIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上金鑰"></label>
   <div class="two"><button type="button" id="kSave">檢查並儲存金鑰</button><button type="button" id="kDel">移除金鑰</button></div>
+  <label>辨識方式<select id="sFast"><option value="">準確優先（先用 Flash）</option><option value="1">快速優先（先用 Lite）</option></select></label>
   <p class="dim">到 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--ai)">Google AI Studio</a> 免費申請。金鑰只存在這支手機，不會放進備份檔。免費額度下，Google 可能用照片改進產品，也可能由人員查看，所以不要拍有完整姓名、卡號或護照號碼的單據。</p>
   <h3>備份與搬移</h3><p class="dim" id="bkInfo"></p>
   <div class="two"><button type="button" id="bk" class="main">備份全部資料</button><button type="button" id="impBtn">匯入資料</button></div>
@@ -257,37 +258,62 @@ ${kr?'- T-money、티머니、캐시비算「交通 IC 卡」，카카오페이�
 const clean=(o,c,trip)=>{const d=String(o.date||''),t=String(o.time||'').match(/^(\d{1,2}):(\d{2})/);
   const r={id:newId(),store:String(o.store||'').slice(0,120),storeZh:String(o.storeZh||'').slice(0,120),date:/^\d{4}-\d\d-\d\d$/.test(d)?d:'',time:t?p2(t[1])+':'+t[2]:'',cat:CATS.includes(o.category)?o.category:'其他',pay:AIPAY.includes(o.pay)?o.pay:'未註明',
   items:(Array.isArray(o.items)?o.items:[]).slice(0,200).map(i=>({ja:String(i?.ja||'').slice(0,120),zh:String(i?.zh||'').slice(0,120),qty:num(i?.qty)||1,yen:Math.round(num(i?.yen))})),total:Math.round(num(o.total)),cur:c,rate:rateOf(c),trip,note:'',goods:[],check:true,unsure:(Array.isArray(o.unsure)?o.unsure:[]).map(x=>String(x).slice(0,80)).slice(0,8),created:Date.now()};return r};
-const ERR={noai:'還沒設定 Gemini 金鑰。到「設定」貼上金鑰後，再按「再試一次」。',key:'Gemini 金鑰無法使用，請到「設定」檢查或換一組。',region:'Google 回覆目前所在地區不能使用 Gemini。',rate_limited:'免費額度暫時用完了。等一分鐘再試，還是不行就隔天再試，或先手動輸入。',net:'連不上 Gemini。確認網路後按「再試一次」，或先手動輸入。',image_rejected:'這張照片無法讀取，請改用 JPG 或重拍。',refused:'這張照片無法辨識，請換一張。',invalid_json:'這次沒讀成功，請再試一次。',none:'照片裡沒有找到收據。靠近一點重拍，或手動輸入。',save:'讀好了但沒存成功，可能是手機空間不足。'};
+const ERR={noai:'還沒設定 Gemini 金鑰。到「設定」貼上金鑰後，再按「再試一次」。',key:'Gemini 金鑰無法使用，請到「設定」檢查或換一組。',region:'Google 回覆目前所在地區不能使用 Gemini。',rate_limited:'一分鐘內送太多張。等一分鐘再按「再試一次」。',daily:'今天的免費額度用完了，台灣時間下午 4 點左右會重新計算。可以先手動輸入，照片會留著。',busy:'Google 一直忙線，不是照片或金鑰的問題。過幾分鐘再按「再試一次」，或先手動輸入。',bad:'Google 沒有接受這次辨識。再試一次，還是不行請截圖給我。',net:'連不上網路。照片已經存好，連上後會自動接著讀。',image_rejected:'這張照片無法讀取，請改用 JPG 或重拍。',refused:'這張照片無法辨識，請換一張。',invalid_json:'這次沒讀成功，請再試一次。',none:'照片裡沒有找到收據。靠近一點重拍，或手動輸入。',save:'讀好了但沒存成功，可能是手機空間不足。'};
 /* Gemini：金鑰只存在這台裝置，不會寫進備份檔 */
-let gkey='',gmodel='';const G='https://generativelanguage.googleapis.com/v1beta/';
-async function gcall(path,body,key=gkey){let r;try{r=await fetch(G+path,{method:body?'POST':'GET',headers:{'x-goog-api-key':key,...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body),signal:AbortSignal.timeout?.(120000)})}catch{throw{code:'net'}}
-  const o=await r.json().catch(()=>null);if(r.ok&&o)return o;const m=JSON.stringify(o?.error||'');
-  throw{code:/location is not supported/i.test(m)?'region':r.status===401||r.status===403||/API_KEY|API key/i.test(m)?'key':r.status===429?'rate_limited':r.status===404?'gone':r.status>=500?'busy':'bad'}}
+let gkey='';const G='https://generativelanguage.googleapis.com/v1beta/';
+let gctl=null;const wait=ms=>new Promise(r=>setTimeout(r,ms)),gDay=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'});
+async function countUse(){try{const c=await tx('kv','readonly',o=>o.get('use')),d=gDay();await tx('kv','readwrite',o=>o.put({day:d,n:(c?.day===d?c.n:0)+1},'use'))}catch{}}
+async function gcall(path,body,key=gkey,ms=75000){const ctl=new AbortController;let why='net',r,o;const t=setTimeout(()=>{why='busy';ctl.abort()},body?ms:20000);if(body){gctl={stale(){why='net';ctl.abort()}};countUse()}
+  try{r=await fetch(G+path,{method:body?'POST':'GET',headers:{'x-goog-api-key':key,...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body),signal:ctl.signal});o=await r.json().catch(e=>{if(ctl.signal.aborted)throw e;return null})}
+  catch{throw{code:why}}finally{clearTimeout(t);if(body)gctl=null}
+  if(r.ok&&o)return o;const m=JSON.stringify(o?.error||'');
+  throw{code:/location is not supported/i.test(m)?'region':r.status===401||r.status===403||/API_KEY|API key/i.test(m)?'key':r.status===429?(/PerDay/i.test(m)?'daily':'rate_limited'):r.status===404?'gone':r.status>=500?'busy':'bad',note:`${r.status} ${String(o?.error?.status||'').slice(0,40)}`}}
 async function models(key){const o=await gcall('models?pageSize=200',null,key);return(o.models||[]).filter(m=>m.supportedGenerationMethods?.includes('generateContent')).map(m=>String(m.name).replace(/^models\//,''))}
-const gver=m=>num(m.match(/^gemini-([\d.]+)/)?.[1]);
-async function gemini(prompt,imgs){const parts=[];for(const b of imgs)parts.push({inline_data:{mime_type:'image/jpeg',data:(await toUrl(b)).split(',')[1]}});parts.push({text:prompt});
-  const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json'}};
-  const q=[...new Set([gmodel,'gemini-flash-latest','gemini-flash-lite-latest'].filter(Boolean))];let more=false,first=null;
-  for(let i=0;;i++){if(i>=q.length){if(more)break;more=true;const l=await models().catch(()=>[]);q.push(...l.filter(m=>/^gemini-[\d.]+-flash(-lite)?$/.test(m)&&!q.includes(m)).sort((a,b)=>gver(b)-gver(a)||a.length-b.length).slice(0,3));if(i>=q.length)break}
-    let o;try{o=await gcall('models/'+q[i]+':generateContent',body)}catch(e){if(['key','region','net'].includes(e.code))throw e;if(!first||first.code==='gone')first=e;continue}
-    const c=o.candidates?.[0],t=(c?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');if(!t)throw{code:'refused'};
-    gmodel=q[i];const s=t.search(/[\[{]/),z=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));try{return JSON.parse(t.slice(s,z+1))}catch{throw{code:'invalid_json'}}}
-  throw first||{code:'bad'}}
+const gver=m=>num(m.match(/^gemini-([\d.]+)/)?.[1]),dead=new Set;
+/* 預設先用 Flash（準確優先），忙線才換 Lite；選「快速」時相反。avoid：第二次核對要換另一個模型 */
+async function gemini(prompt,imgs,avoid){const parts=[];for(const b of imgs)parts.push({inline_data:{mime_type:'image/jpeg',data:(await toUrl(b)).split(',')[1]}});parts.push({text:prompt});
+  const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json'}},second=!!avoid,q=(second?[/lite/.test(avoid)?'gemini-flash-latest':'gemini-flash-lite-latest']:S.fast?['gemini-flash-lite-latest','gemini-flash-latest']:['gemini-flash-latest','gemini-flash-lite-latest']).filter(m=>!dead.has(m)),errs=[];let more=false,blank=null;
+  for(let i=0;;i++){if(i>=q.length){if(more||blank||second)break;more=true;const l=await models().catch(()=>[]);q.push(...l.filter(m=>/^gemini-[\d.]+-flash(-lite)?$/.test(m)&&!dead.has(m)).sort((a,b)=>(/lite/.test(b)-/lite/.test(a))*(S.fast?1:-1)||gver(b)-gver(a)).slice(0,3));if(i>=q.length)break}
+    try{const o=await gcall('models/'+q[i]+':generateContent',body,gkey,second?30000:90000),t=(o.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');if(!t)throw{code:'refused'};
+      const s=t.search(/[\[{]/),z=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));let v;try{v=JSON.parse(t.slice(s,z+1))}catch{throw{code:'invalid_json'}}
+      if((Array.isArray(v)?v:v?.receipts||[]).length)return{v,by:String(o.modelVersion||q[i])};blank={v,by:q[i]}}
+    catch(e){if(['key','region','net'].includes(e?.code))throw e;if(e?.code==='gone')dead.add(q[i]);errs.push(e)}}
+  if(blank)return blank;throw['busy','rate_limited','invalid_json','refused','daily','bad'].map(c=>errs.find(e=>e?.code===c)).find(Boolean)||errs[0]||{code:'bad'}}
+
+/* 讀完先對帳：日期、總額、品項加總有疑點時，請另一個模型再讀一次，對得起來才採用 */
+const listOf=v=>(Array.isArray(v)?v:v?.receipts||[]).filter(x=>x&&typeof x==='object');
+const odd=r=>{const t=num(r.total),s=(Array.isArray(r.items)?r.items:[]).reduce((a,i)=>a+num(i?.yen),0),d=t-s;return(t<=0?3:0)+(/^\d{4}-\d\d-\d\d$/.test(String(r.date||''))?0:1)+(!s||Math.abs(d)<=2||(d>0&&d<=s*.105)?0:2)+(Array.isArray(r.unsure)&&r.unsure.length?1:0)};
+const oddAll=v=>{const l=listOf(v);return l.length?l.reduce((a,r)=>a+odd(r),0):9};
+async function readWell(prompt,imgs,tell){const a=await gemini(prompt,imgs),x=oddAll(a.v);if(!x||!listOf(a.v).length)return a;tell();try{const b=await gemini(prompt,imgs,a.by);return listOf(b.v).length>=listOf(a.v).length&&oddAll(b.v)<x?b:a}catch{return a}}
+
+/* 待辨識的照片先存在手機裡，中斷後會接著讀 */
+const keepJob=j=>tx('kv','readwrite',o=>o.put({id:j.id,file:j.file,land:j.land,trip:j.trip,done:j.done||null,err:j.st==='fail'?j.err:'',at:j.at},'job:'+j.id)).catch(()=>{});
+const SOFT={net:4000,busy:15000,rate_limited:60000};
 function drawJobs(){const b=$('jobs');for(const j of jobs){let e=j.el;if(!e){e=j.el=document.createElement('div');e.className='job';j.url=URL.createObjectURL(j.file);e.innerHTML='<img alt="待辨識的照片"><p></p><button data-a="again">再試一次</button><button data-a="man">手動輸入</button><button data-a="x">移除</button>';e.querySelector('img').src=j.url;e.onclick=v=>jobAct(j,v.target.dataset.a);b.append(e)}
-  e.querySelector('p').textContent={wait:'排隊中',run:'正在讀收據，通常需要半分鐘左右…',fail:ERR[j.err]||'辨識沒有成功，請再試一次。'}[j.st];for(const x of e.querySelectorAll('button'))x.hidden=j.st!=='fail'}}
-function endJob(j){j.el?.remove();URL.revokeObjectURL(j.url);jobs=jobs.filter(x=>x!==j)}
-async function jobAct(j,a){if(a==='again'){j.st='wait';drawJobs();work()}if(a==='x')endJob(j);if(a==='man'){endJob(j);blank()}}
-function enqueue(files){const l=[...files];if(!l.length)return;for(const f of l)jobs.push({file:f,st:'wait',solo:l.length===1,land:land(),trip:nowTrip(land())});tab='list';draw();drawJobs();scrollTo(0,0);work()}
-async function work(){if(busy)return;busy=true;let j;
-  while(j=jobs.find(x=>x.st==='wait')){j.st='run';drawJobs();
-    try{await ready;if(!j.done){if(!gkey)throw{code:'noai'};
-        j.parts=await cut(j.file);const o=await gemini(ask(j.parts.length,j.land),j.parts);
-        const l=(Array.isArray(o)?o:o?.receipts||[]).filter(x=>x&&typeof x==='object');if(!l.length)throw{code:'none'};
-        j.done=l.map(x=>clean(x,j.land,j.trip))}
+  e.querySelector('p').textContent={wait:'排隊中',run:j.re?'讀到了，有地方對不上，再核對一次…':'正在讀收據…',fail:(j.auto?AUTO[j.err]:ERR[j.err])||'這次沒有成功，請再試一次。'}[j.st]+(j.st==='fail'&&!j.auto&&j.note?`（${j.note}）`:'');for(const x of e.querySelectorAll('button'))x.hidden=j.st!=='fail'}}
+const AUTO={net:'連線中斷，會自動接著讀。照片已經存好了。',busy:'Google 忙線中，等一下會自動再試。',rate_limited:'一分鐘內送太多張，等一下會自動再試。'};
+function endJob(j){clearTimeout(j.tm);j.el?.remove();URL.revokeObjectURL(j.url);jobs=jobs.filter(x=>x!==j);tx('kv','readwrite',o=>o.delete('job:'+j.id)).catch(()=>{})}
+function requeue(j){clearTimeout(j.tm);j.auto=false;j.st='wait';drawJobs();work()}
+function jobAct(j,a){if(a==='again'){j.tries=0;requeue(j)}if(a==='x')endJob(j);if(a==='man'){endJob(j);blank()}}
+async function enqueue(files){const l=[...files];if(!l.length)return;const c=land(),t=nowTrip(c),n=[];
+  for(const f of l){let b=f;try{b=new Blob([await f.arrayBuffer()],{type:f.type||'image/jpeg'})}catch{}const j={id:newId(),file:b,st:'wait',solo:l.length===1,land:c,trip:t,tries:0,at:Date.now()+n.length};n.push(j);await keepJob(j)}
+  jobs.push(...n);tab='list';draw();drawJobs();scrollTo(0,0);work()}
+async function resumeJobs(){const d=await idb,r=await new Promise((ok,no)=>{const q=d.transaction('kv').objectStore('kv').getAll(IDBKeyRange.bound('job:','job:￿'));q.onsuccess=()=>ok(q.result);q.onerror=no});
+  for(const x of r.sort((a,b)=>a.at-b.at))if(x?.file&&!jobs.some(j=>j.id===x.id))jobs.push({...x,tries:0,solo:false,st:['none','image_rejected','refused','key','region'].includes(x.err)?'fail':'wait'});drawJobs();work()}
+let wl=null;const awake=async on=>{try{if(on&&!wl)wl=await navigator.wakeLock?.request('screen');else if(!on){await wl?.release();wl=null}}catch{wl=null}};
+async function work(){if(busy)return;busy=true;awake(true);let j;
+  while(j=jobs.find(x=>x.st==='wait')){j.st='run';j.note='';j.re=false;drawJobs();
+    try{await ready;if(!j.done){if(!gkey)throw{code:'noai'};if(navigator.onLine===false)throw{code:'net'};
+        const J=j,t0=Date.now(),o=await readWell(ask((j.parts??=await cut(j.file)).length,j.land),j.parts,()=>{J.re=true;drawJobs()}),l=listOf(o.v),by=`由 ${o.by.slice(0,40)} 讀取，花了 ${Math.round((Date.now()-t0)/1000)} 秒`;if(!l.length)throw{code:'none'};
+        if(!jobs.includes(j))continue;j.done=l.map(x=>({...clean(x,j.land,j.trip),by}));await keepJob(j)}
       try{for(const r of j.done)await put(r)}catch{throw{code:'save'}}
-      const r=j.done;endJob(j);if(r.length===1&&j.solo&&!document.querySelector('dialog[open]'))openEdit(r[0]);else toast(`已加入 ${r.length} 張收據，點開即可確認`);
-    }catch(e){console.warn('receipt',e);j.err=e?.code;j.st='fail';drawJobs()}}
-  busy=false}
+      const r=j.done;endJob(j);if(r.length===1&&j.solo&&rc(r[0])===land()&&!document.hidden&&!document.querySelector('dialog[open]'))openEdit(r[0]);else toast(`已加入 ${r.length} 張收據，點開即可確認`);
+    }catch(e){if(!jobs.includes(j))continue;console.warn('receipt',e?.code,e?.note);j.err=e?.code;j.note=e?.note||'';j.st='fail';const ms=SOFT[j.err];j.auto=!!ms&&j.tries<4;if(j.auto){const k=j;k.tries++;if(navigator.onLine!==false&&!document.hidden)k.tm=setTimeout(()=>requeue(k),ms)}drawJobs();await keepJob(j)}}
+  busy=false;awake(false)}
+const wake=()=>{for(const j of[...jobs])if(j.st==='fail'&&(j.auto||j.err==='net')){j.tries=0;requeue(j)}};
+let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();wl=null;return}const long=hid&&Date.now()-hid>8000;hid=0;if(busy)awake(true);const g=gctl;if(long&&g)setTimeout(()=>{if(gctl===g)g.stale()},15000);wake()});
+addEventListener('online',wake);
+ready.then(resumeJobs).catch(()=>{});
 
 /* 編輯 */
 let pics=[],gone=[];const picInfo=t=>{$('picInfo').textContent=t;$('picInfo').hidden=!t};
@@ -301,13 +327,13 @@ $('pics').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.datas
 $('vClose').onclick=()=>$('view').close();$('edit').addEventListener('close',freePics);
 const dropPic=(id,own)=>{if(id&&assets&&!recs.some(x=>x.id!==own&&goods(x).some(g=>g.id===id)))assets.delete(id).catch(()=>{})};
 $('fCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');$('fPay').innerHTML=PAYS.map(c=>`<option value="${c}">${payName(c)}</option>`).join('');
-const keyUi=()=>{$('noKey').hidden=!!gkey;$('aCam').disabled=$('aAlb').disabled=!gkey;$('kInfo').textContent=gkey?'已設定金鑰（結尾 '+gkey.slice(-4)+'），可以拍收據了。':'還沒設定。設定後就能拍照自動辨識。';$('kDel').hidden=!gkey;$('kIn').value=''};
+const keyUi=()=>{$('sFast').value=S.fast?'1':'';tx('kv','readonly',o=>o.get('use')).then(c=>$('kUse').textContent=`今天已送出 ${c?.day===gDay()?c.n:0} 次辨識（只算這支手機，台灣時間下午 3 到 4 點歸零）。`).catch(()=>{});$('noKey').hidden=!!gkey;$('aCam').disabled=$('aAlb').disabled=!gkey;$('kInfo').textContent=gkey?'已設定金鑰（結尾 '+gkey.slice(-4)+'），可以拍收據了。':'還沒設定。設定後就能拍照自動辨識。';$('kDel').hidden=!gkey;$('kIn').value=''};
 function blank(){openEdit({id:newId(),store:'',storeZh:'',date:today(),time:now(),cat:'餐飲',pay:'現金',items:[],total:0,cur:land(),rate:rateOf(land()),trip:nowTrip(land()),note:'',goods:[],created:Date.now()},true)}
 function itRow(i={}){const d=document.createElement('div');d.className='it';d.innerHTML='<input class="zh" aria-label="品項" placeholder="品項"><input class="qty num n" inputmode="numeric" aria-label="數量"><input class="yen num n" inputmode="numeric" aria-label="金額" placeholder="金額"><button type="button" aria-label="移除品項">×</button><input class="ja" aria-label="品項原文" placeholder="原文">';
   d.querySelector('.zh').value=i.zh||'';d.querySelector('.ja').value=i.ja||'';d.querySelector('.qty').value=i.qty??1;d.querySelector('.yen').value=i.yen??'';d.querySelector('button').onclick=()=>{d.remove();calc()};$('its').append(d);return d}
 const readSp=()=>+(document.querySelector('[name=sp]:checked')?.value||1);
 const readIts=()=>[...$('its').children].map(d=>({ja:d.querySelector('.ja').value.trim(),zh:d.querySelector('.zh').value.trim(),qty:num(d.querySelector('.qty').value)||1,yen:Math.round(num(d.querySelector('.yen').value))})).filter(i=>i.ja||i.zh||i.yen);
-function openEdit(r,fresh){cur=r;$('eh').textContent=fresh?'記一筆':r.check?'確認收據':'編輯收據';$('del').hidden=!!fresh;
+function openEdit(r,fresh){cur=r;$('eh').textContent=fresh?'記一筆':r.check?'確認收據':'編輯收據';$('del').hidden=!!fresh;$('eBy').textContent=r.by||'';$('eBy').hidden=!r.by;
   for(const[k,v]of Object.entries({fStoreZh:r.storeZh,fStore:r.store,fDate:r.date,fTime:r.time,fCat:r.cat||'其他',fPay:r.pay||'未註明',fTotal:r.total||'',fRate:r.rate,fTrip:r.trip,fNote:r.note}))$(k).value=v??'';$('sp'+sp(r)).checked=true;$('fCur').value=rc(r);
   $('its').replaceChildren();(r.items?.length?r.items:fresh?[{}]:[]).forEach(itRow);
   freePics();pics=goods(r).map(x=>({...x}));showPics();picInfo('');
@@ -370,8 +396,9 @@ $('imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)re
 $('add').onclick=()=>{keyUi();$('addDlg').showModal()};$('aCam').onclick=()=>{$('addDlg').close();$('cam').click()};$('aAlb').onclick=()=>{$('addDlg').close();$('alb').click()};$('aMan').onclick=()=>{$('addDlg').close();blank()};
 $('goKey').onclick=()=>{$('addDlg').close();$('openSet').click();$('kIn').scrollIntoView({block:'center'});$('kIn').focus()};
 $('kSave').onclick=async()=>{const k=$('kIn').value.trim(),b=$('kSave'),m=t=>$('kInfo').textContent=t;if(!/^[\x21-\x7e]{20,}$/.test(k)){m('請貼上完整的金鑰，中間不會有空格或中文。');return}b.disabled=true;m('檢查金鑰中…');
-  try{const l=await models(k);if(!l.length)throw{code:'bad'};await tx('kv','readwrite',o=>o.put(k,'gkey'));gkey=k;gmodel='';keyUi();for(const j of jobs)if(j.st==='fail'&&(j.err==='noai'||j.err==='key'))j.st='wait';drawJobs();work()}
+  try{const l=await models(k);if(!l.length)throw{code:'bad'};await tx('kv','readwrite',o=>o.put(k,'gkey'));gkey=k;keyUi();for(const j of jobs)if(j.st==='fail'&&(j.err==='noai'||j.err==='key'))j.st='wait';drawJobs();work()}
   catch(e){m(ERR[e?.code]||'現在沒辦法確認這組金鑰，請稍後再試。')}b.disabled=false};
+$('sFast').onchange=()=>putS({fast:!!$('sFast').value}).catch(()=>{});
 $('kDel').onclick=async()=>{await tx('kv','readwrite',o=>o.delete('gkey'));gkey='';keyUi()};
 for(const k of['cam','alb'])$(k).onchange=e=>{enqueue(e.target.files);e.target.value=''};
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
