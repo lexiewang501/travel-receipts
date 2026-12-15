@@ -63,10 +63,6 @@ header :focus-visible{outline-color:#fff}
 .flag{display:inline-block;background:var(--kaki);color:#fff;font-size:13px;border-radius:4px;padding:0 6px;margin-inline-start:6px;font-weight:500}
 .job{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;border:2px dashed var(--ai);border-radius:8px;padding:10px;margin-bottom:10px}
 .job img{width:46px;height:60px;object-fit:cover;border-radius:4px}.job p{flex:1 1 170px}
-.slip{display:grid;gap:6px;max-width:400px;margin:20px auto 0}
-.slip .row{display:flex;justify-content:space-between;gap:12px}.slip .row+.dim{margin-top:-8px}
-.slip .n{font-size:18px}.slip hr{width:100%;border:0;border-top:2px dashed var(--line);margin:6px 0}
-.slip .big{font-size:30px;line-height:1.2}
 .lead{font-size:22px;font-weight:700;line-height:1.35}
 .bar{display:grid;grid-template-columns:5.6em minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;background:none;border-radius:0;padding:6px 0;text-align:start;font-weight:400}
 .bar i{display:block;height:20px;background:var(--ai);min-width:3px;border-radius:0 3px 3px 0}.bar .n{text-align:end;line-height:1.25}.bar small{display:block;font-size:13px;color:var(--dim)}
@@ -217,8 +213,8 @@ function drawList(a){
   const g=new Map;for(const r of m){const k=r.date||'';g.has(k)?g.get(k).push(r):g.set(k,[r])}
   $('rows').innerHTML=[...g].map(([d,l])=>`<div class="day"><h2>${esc(dayName(d))}</h2><span class="n">${fy(l.reduce((s,r)=>s+full(r,unit(l)),0),unit(l))}</span></div>`+l.map(r=>`<button class="r" data-id="${esc(r.id)}"><b>${esc(label(r))}${r.check?'<span class="flag">待確認</span>':''}</b><span class="y n">${fy(num(r.total),rc(r))}</span><span class="dim">${esc([r.time,r.cat,r.pay!=='未註明'&&r.pay&&payName(r.pay)].filter(Boolean).join('，'))}</span><span class="t n">${ft(twd(r))}</span><span class="its dim">${esc((r.items||[]).map(i=>i.zh||i.ja).filter(Boolean).join('、'))}</span>${sp(r)>1?`<span class="sp">${sp(r)} 人分攤，每人 <span class="n">${fy(my(r),rc(r))}</span>（<span class="n">${ft(myT(r))}</span>）</span>`:''}${thumbs(r)}</button>`).join('')).join('')||'<p class="dim" style="padding:20px 0">找不到符合的收據。</p>';
 }
-function empty(){const k=land()==='KRW',c=land(),it=k?[['삼각김밥 참치마요','鮪魚美乃滋三角飯糰',1200],['바나나우유','香蕉牛奶',1800],['컵라면','杯麵',1500]]:[['おにぎり 鮭','鮭魚飯糰',180],['緑茶 500ml','綠茶',150],['カスタードプリン','卡士達布丁',248]],t=it.reduce((s,i)=>s+i[2],0),g=k?'ko':'ja';
-  return`<p class="lead">拍下第一張${k?'韓文':'日文'}收據，店家、時間、品項和台幣金額會自動填好。</p><div class="slip" aria-label="範例收據"><p class="dim">範例，不會計入統計</p><p class="n" lang="${g}">${k?'행복편의점':'さくら商店'}</p><p class="dim">${k?'幸福便利商店':'櫻花商店'}，2026/12/15 14:05</p><hr>${it.map(i=>`<div class="row n"><span lang="${g}">${i[0]}</span><span>${fy(i[2],c)}</span></div><p class="dim">${i[1]}</p>`).join('')}<hr><div class="row n big"><span>合計</span><span>${fy(t,c)}</span></div><div class="row n"><span>換算台幣</span><span>${ft(t*rateOf(c))}</span></div></div>`}
+function empty(){const other=recs.filter(r=>rc(r)===land()).length,o=land()==='KRW'?'JPY':'KRW',n=recs.filter(r=>rc(r)===o).length;
+  return`<p class="lead">${LN[land()]}${other?'這趟旅程':''}還沒有收據</p><p style="margin-top:8px">按下面的「拍收據」，就能拍照或手動新增第一張。</p>${other?`<p class="dim" style="margin-top:8px">${LN[land()]}的其他旅程有 ${other} 張，可以從上面的選單切換。</p>`:''}${n?`<p class="dim" style="margin-top:8px">${LN[o]}那邊有 ${n} 張收據。</p>`:''}`}
 function bars(o,attr,u){const l=o.filter(x=>x[1]>0),mx=Math.max(1,...l.map(x=>x[1]));return l.map(([k,y,t,v])=>`<button class="bar" ${attr}="${esc(v??k)}"><span>${esc(k)}</span><span><i style="width:${y/mx*100}%"></i></span><span class="n">${fy(y,u)}${u==='TWD'?'':`<small>${ft(t)}</small>`}</span></button>`).join('')}
 function sumBy(a,f,u){const m=new Map;for(const r of a){const k=f(r),v=m.get(k)||[0,0];m.set(k,[v[0]+mine(r,u),v[1]+myT(r)])}return[...m].map(([k,v])=>[k,...v])}
 function drawStats(a,y,u){
